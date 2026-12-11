@@ -1,0 +1,109 @@
+#!/usr/bin/python3
+
+import argparse
+import requests
+import re
+import sys
+from urllib.parse import urljoin, urlsplit
+import os
+
+EXTENSION_LIST = ('jpg', 'jpeg', 'png', 'gif', 'bmp')
+
+# ---------- Arguments parsing
+
+parser = argparse.ArgumentParser("Spider", description="The spider program allow you to extract all the images from a website, recursively, byproviding a url as a parameter.")
+
+parser.add_argument('-r', help="Recursively downloads the images in a URL received as a parameter.", action="store_true")
+parser.add_argument('-l', type=int, default=5, help="Indicates the maximum depth level of the recursive download. If not indicated, it will be 5.")
+parser.add_argument('-p', type=str, default="./data/", help="Indicates the path where the downloaded files will be saved. If not specified, ./data/ will be used.")
+parser.add_argument('URL', type=str, default="./data/", help="Indicates the path where the downloaded files will be saved. If not specified, ./data/ will be used.")
+
+args = parser.parse_args()
+
+# ---------- Crawler definition
+
+class WebCrawler():
+    @staticmethod
+    def _download_images(html_code: str, base_url: str, path: str) -> list[str]:
+        # Regex pattern for images
+        pattern = re.compile(r'<img\b[^>]*?\bsrc\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s"\'>]+))', re.IGNORECASE)
+
+        urls = [
+            next(group for group in match.groups() if group is not None)
+            for match in pattern.finditer(html_code)
+        ]
+
+        sanitized_urls = list(filter(lambda a: a.endswith(EXTENSION_LIST), urls))
+
+        final_urls = [urljoin(base_url, url) for url in sanitized_urls]
+
+        # Download URLs
+        for url in final_urls:
+            try:
+                response = requests.get(url, timeout=10)
+                response.raise_for_status()
+            except requests.RequestException as e:
+                print(f"Failed to download {url}: {e}", file=sys.stderr)
+                continue
+            image_name = url.split('/')[-1]
+            with open(os.path.join(path, image_name), 'wb') as handler:
+                handler.write(response.content)
+
+        return final_urls
+
+    @staticmethod
+    def _get_sublinks(html_code: str, base_url: str) -> list[str]:
+        # Regex pattern for links
+        pattern = re.compile(r'<a\b[^>]*?\bhref\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s"\'>]+))', re.IGNORECASE)
+
+        hrefs = [
+            next(group for group in match.groups() if group is not None)
+            for match in pattern.finditer(html_code)
+        ]
+
+        base_host = urlsplit(base_url).netloc.lower()
+
+        links = []
+        for href in hrefs:
+            href = href.strip()
+            # skip unwanted links
+            if href.startswith(('#', 'javascript:', 'mailto:', 'tel:')):
+                continue
+            link = urljoin(base_url, href)
+            # skip links leaving the website
+            if urlsplit(link).netloc.lower() != base_host:
+                continue
+            links.append(link)
+
+        return links
+
+    @staticmethod
+    def process(reccursion: bool, max_reccursion_lvl: int, output_path: str, url: str):
+        # URL lists
+        url_lists: list[str] = [url]
+        reccursion_urls: list[str] = []
+
+        os.makedirs(output_path, exist_ok=True)
+
+        # Start reccursion loop
+        for _ in range(max_reccursion_lvl):
+            for current_url in url_lists:
+                try:
+                    response = requests.get(current_url, timeout=10)
+                    response.raise_for_status()
+                except requests.RequestException as e:
+                    print(f"Failed to fetch {current_url}: {e}", file=sys.stderr)
+                    continue
+                data = response.text
+                # Download images
+                WebCrawler._download_images(data, current_url, output_path)
+                reccursion_urls += WebCrawler._get_sublinks(data, current_url)
+
+            # Get reccursion links
+            url_lists = reccursion_urls
+            reccursion_urls = []
+
+            if not reccursion:
+                break
+
+WebCrawler().process(args.r, args.l, args.p, args.URL)
