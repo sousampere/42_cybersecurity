@@ -1,0 +1,15 @@
+#!.venv/bin/python3
+
+from exif import Image
+import sys
+
+for arg in sys.argv[1:]:
+    print(f"---------- Extracting {arg}")
+    try:
+        with open(arg, 'rb') as image:
+            exif_image = Image(image)
+    except Exception:
+        print("Failed to open your file.")
+
+    for metadata in exif_image.list_all():
+        print(f"{arg} {metadata} : {exif_image.get(metadata)}")
