@@ -1,15 +1,25 @@
 #!.venv/bin/python3
 
-from exif import Image
+# from exif import Image
+from PIL import ExifTags, Image
+import PIL
 import sys
 
 for arg in sys.argv[1:]:
-    print(f"---------- Extracting {arg}")
+    print(f"---------- {arg} ----------")
     try:
-        with open(arg, 'rb') as image:
-            exif_image = Image(image)
-    except Exception:
-        print("Failed to open your file.")
+        with Image.open(arg) as img:
+            exif_data = img.getexif()
 
-    for metadata in exif_image.list_all():
-        print(f"{arg} {metadata} : {exif_image.get(metadata)}")
+            if not exif_data:
+                print("No EXIF data found.")
+            else:
+                for tag_id, value in exif_data.items():
+                    tag_name = ExifTags.TAGS.get(tag_id, tag_id)
+                    print(f"{tag_name}: {value}")
+    except PIL.UnidentifiedImageError:
+        print(f"Invalid image {arg}.")
+        continue
+    except Exception:
+        print(f"Unexpected error with image {arg}.")
+        continue
