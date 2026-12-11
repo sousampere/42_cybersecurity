@@ -1,0 +1,1 @@
+To init the python interpreter, use `uv sync`.

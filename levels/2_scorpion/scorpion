@@ -5,6 +5,20 @@ from PIL import ExifTags, Image
 import PIL
 import sys
 
+SUB_IFDS = (
+    ("Exif", 0x8769),
+    ("GPS", 0x8825),
+    ("Interop", 0xA005),
+    ("Thumbnail", -1),
+)
+
+
+def print_tags(tags, tag_map=ExifTags.TAGS):
+    for tag_id, value in tags.items():
+        tag_name = tag_map.get(tag_id, ExifTags.TAGS.get(tag_id, tag_id))
+        print(f"{tag_name}: {value}")
+
+
 for arg in sys.argv[1:]:
     print(f"---------- {arg} ----------")
     try:
@@ -14,9 +28,18 @@ for arg in sys.argv[1:]:
             if not exif_data:
                 print("No EXIF data found.")
             else:
-                for tag_id, value in exif_data.items():
-                    tag_name = ExifTags.TAGS.get(tag_id, tag_id)
-                    print(f"{tag_name}: {value}")
+                print_tags(exif_data)
+
+                for ifd_name, ifd_id in SUB_IFDS:
+                    try:
+                        ifd_tags = exif_data.get_ifd(ifd_id)
+                    except Exception:
+                        continue
+                    if not ifd_tags:
+                        continue
+                    tag_map = ExifTags.GPSTAGS if ifd_id == 0x8825 else ExifTags.TAGS
+                    print(f"[{ifd_name}]")
+                    print_tags(ifd_tags, tag_map)
     except PIL.UnidentifiedImageError:
         print(f"Invalid image {arg}.")
         continue
